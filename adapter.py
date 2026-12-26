@@ -120,6 +120,27 @@ def fetch_page(session, token, page_number, since=None):
     return response.json()
 
 
+def fetch_page_with_token_refresh(session, page_number, since=None):
+    token = get_access_token(session)
+    try:
+        return fetch_page(session, token, page_number, since=since)
+    except requests.exceptions.HTTPError as error:
+        response = error.response
+        if response is None or response.status_code != 401:
+            raise
+
+        log_message(
+            "API returned 401; refreshing the access token and retrying the page."
+        )
+        refreshed_token = get_access_token(session)
+        return fetch_page(
+            session,
+            refreshed_token,
+            page_number,
+            since=since,
+        )
+
+
 def validate_record(record):
     reasons = []
     cleaned_record = dict(record)
@@ -424,8 +445,11 @@ def main():
 
     with requests.Session() as session:
         while page_number <= total_pages:
-            token = get_access_token(session)
-            page = fetch_page(session, token, page_number, since=since)
+            page = fetch_page_with_token_refresh(
+                session,
+                page_number,
+                since=since,
+            )
 
             total_pages = page["total_pages"]
             records = page["data"]

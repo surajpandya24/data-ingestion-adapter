@@ -1,3 +1,6 @@
+import requests
+
+import adapter
 from adapter import deduplicate_records, validate_record
 
 
@@ -53,3 +56,27 @@ def test_deduplication_keeps_last_version():
     assert exact_count == 1
     assert changed_count == 1
     assert unique_records[0]["pm25"] == 47.0
+
+
+def test_401_refreshes_token_and_retries_page(monkeypatch):
+    tokens = iter(["expired-token", "fresh-token"])
+    request_tokens = []
+
+    def fake_get_access_token(session):
+        return next(tokens)
+
+    def fake_fetch_page(session, token, page_number, since=None):
+        request_tokens.append(token)
+        if token == "expired-token":
+            response = requests.Response()
+            response.status_code = 401
+            raise requests.HTTPError("unauthorized", response=response)
+        return {"page": page_number, "data": []}
+
+    monkeypatch.setattr(adapter, "get_access_token", fake_get_access_token)
+    monkeypatch.setattr(adapter, "fetch_page", fake_fetch_page)
+
+    result = adapter.fetch_page_with_token_refresh(object(), 3)
+
+    assert result == {"page": 3, "data": []}
+    assert request_tokens == ["expired-token", "fresh-token"]

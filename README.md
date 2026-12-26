@@ -63,7 +63,7 @@ The values above are example settings. The mock source API settings in `.env` co
 
 ## Processing behavior
 
-1. The adapter requests an access token and fetches readings page by page.
+1. The adapter requests a fresh access token for each page. If a page still returns 401, it refreshes the token and retries that page once.
 2. Transient HTTP failures are retried with backoff. Each request uses the configured timeout.
 3. Records are validated. Invalid records are written to the `quarantine` table with a reason.
 4. Valid records are deduplicated using `(device_id, observed_at)`. If the same key appears more than once in a fetch, the later record is kept.
